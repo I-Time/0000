@@ -24,10 +24,10 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Check project archive
-        run: test -f puremusic-project.zip
+        run: test -f puremusic-project-fixed.zip
 
       - name: Extract project
-        run: unzip -q puremusic-project.zip -d source
+        run: unzip -q puremusic-project-fixed.zip -d source
 
       - name: Set up Java 17
         uses: actions/setup-java@v4
