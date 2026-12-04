@@ -66,16 +66,7 @@ jobs:
           config = gradle.read_text()
           if 'sourceCompatibility = JavaVersion.VERSION_17' not in config:
               marker = '    }\n}\ndependencies {'
-              addition = '''    }
-    compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_17
-        targetCompatibility = JavaVersion.VERSION_17
-    }
-    kotlinOptions {
-        jvmTarget = "17"
-    }
-}
-dependencies {'''
+              addition = "    }\n    compileOptions {\n        sourceCompatibility = JavaVersion.VERSION_17\n        targetCompatibility = JavaVersion.VERSION_17\n    }\n    kotlinOptions {\n        jvmTarget = \"17\"\n    }\n}\ndependencies {"
               if marker not in config:
                   raise SystemExit('Could not safely locate the Android Gradle configuration block')
               config = config.replace(marker, addition, 1)
