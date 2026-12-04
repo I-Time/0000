@@ -46,42 +46,41 @@ jobs:
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" --install "platforms;android-35" "build-tools;35.0.0"
 
-      - name: Fix Java Kotlin compatibility
+      - name: Patch Kotlin source and JVM targets
         working-directory: source/LocalMusicPlayer
         run: |
-          cat > app/build.gradle.kts <<'EOF'
-          plugins {
-              id("com.android.application")
-              id("org.jetbrains.kotlin.android")
-          }
+          python3 - <<'PY'
+          from pathlib import Path
 
-          android {
-              namespace = "com.localmusic.player"
-              compileSdk = 35
+          main = Path('app/src/main/java/com/localmusic/player/MainActivity.kt')
+          source = main.read_text()
+          old = 'textSize = 14f; singleLine = true'
+          new = 'textSize = 14f; setSingleLine(true)'
+          if old in source:
+              source = source.replace(old, new)
+              main.write_text(source)
+          elif new not in source:
+              raise SystemExit('Could not locate the EditText singleLine setting')
 
-              defaultConfig {
-                  applicationId = "com.localmusic.player"
-                  minSdk = 26
-                  targetSdk = 34
-                  versionCode = 2
-                  versionName = "1.1.0"
-              }
-
-              compileOptions {
-                  sourceCompatibility = JavaVersion.VERSION_17
-                  targetCompatibility = JavaVersion.VERSION_17
-              }
-
-              kotlinOptions {
-                  jvmTarget = "17"
-              }
-          }
-
-          dependencies {
-              implementation("androidx.core:core-ktx:1.15.0")
-              implementation("androidx.media:media:1.7.0")
-          }
-          EOF
+          gradle = Path('app/build.gradle.kts')
+          config = gradle.read_text()
+          if 'sourceCompatibility = JavaVersion.VERSION_17' not in config:
+              marker = '    }\n}\ndependencies {'
+              addition = '''    }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    kotlinOptions {
+        jvmTarget = "17"
+    }
+}
+dependencies {'''
+              if marker not in config:
+                  raise SystemExit('Could not safely locate the Android Gradle configuration block')
+              config = config.replace(marker, addition, 1)
+              gradle.write_text(config)
+          PY
 
       - name: Build debug APK
         working-directory: source/LocalMusicPlayer
