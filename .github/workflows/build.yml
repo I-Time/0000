@@ -1,6 +1,6 @@
 name: Build puremusic APK
 
-on:
+'on':
 workflow_dispatch:
 push:
 paths:
@@ -38,30 +38,55 @@ steps:
       distribution: temurin
       java-version: '17'
 
-  - name: Set up Gradle
+  - name: Set up Gradle 8.9
     uses: gradle/actions/setup-gradle@v4
     with:
       gradle-version: '8.9'
 
-  - name: Install Android SDK
+  - name: Patch Kotlin source and JVM targets
+    working-directory: source/LocalMusicPlayer
     run: |
-      yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses || true
-      "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" --install "platforms;android-35" "build-tools;35.0.0"
+      python3 - <<'PY'
+      from pathlib import Path
 
-  - name: Locate project
-    run: |
-      find source -name settings.gradle -o -name settings.gradle.kts
+      main = Path('app/src/main/java/com/localmusic/player/MainActivity.kt')
+      source = main.read_text()
+      old = 'textSize = 14f; singleLine = true'
+      new = 'textSize = 14f; setSingleLine(true)'
+      if old in source:
+          source = source.replace(old, new)
+          main.write_text(source)
+      elif new not in source:
+          raise SystemExit('Could not locate EditText setting')
 
-  - name: Build puremusic APK
-    working-directory: source
-    run: |
-      PROJECT_DIR="$(dirname "$(find . -name settings.gradle.kts -o -name settings.gradle | head -n 1)")"
-      cd "$PROJECT_DIR"
-      gradle assembleDebug --stacktrace
+      gradle = Path('app/build.gradle.kts')
+      config = gradle.read_text()
+      if 'sourceCompatibility = JavaVersion.VERSION_17' not in config:
+          marker = '    }\n}\ndependencies {'
+          addition = '''    }
+compileOptions {
+    sourceCompatibility = JavaVersion.VERSION_17
+    targetCompatibility = JavaVersion.VERSION_17
+}
+kotlinOptions {
+    jvmTarget = "17"
+}
+
+}
+dependencies {'''
+if marker not in config:
+raise SystemExit('Could not locate Gradle configuration')
+config = config.replace(marker, addition, 1)
+gradle.write_text(config)
+PY
+
+  - name: Build debug APK
+    working-directory: source/LocalMusicPlayer
+    run: gradle :app:assembleDebug --stacktrace
 
   - name: Upload APK
     uses: actions/upload-artifact@v4
     with:
       name: puremusic-APK
-      path: source/**/build/outputs/apk/debug/*.apk
+      path: source/LocalMusicPlayer/app/build/outputs/apk/debug/*.apk
       if-no-files-found: error
