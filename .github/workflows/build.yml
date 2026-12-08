@@ -25,7 +25,9 @@ jobs:
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
-
+      - name: Extract PureMusic Source
+        run: |
+          unzip -o puremusic-project-1.zip -d .
       - name: Build Release APK
         working-directory: LocalMusicPlayer
         run: gradle :app:assembleRelease
