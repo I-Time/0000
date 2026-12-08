@@ -1,0 +1,125 @@
+name: Build PureMusic Signed APK
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check signing secrets
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          test -n "$KEYSTORE_BASE64" || (echo "Missing KEYSTORE_BASE64" && exit 1)
+          test -n "$KEYSTORE_PASSWORD" || (echo "Missing KEYSTORE_PASSWORD" && exit 1)
+          test -n "$KEY_ALIAS" || (echo "Missing KEY_ALIAS" && exit 1)
+          test -n "$KEY_PASSWORD" || (echo "Missing KEY_PASSWORD" && exit 1)
+
+      - name: Prepare source code
+        run: |
+          mkdir -p "$RUNNER_TEMP/source"
+
+          ZIP=$(find . -maxdepth 3 -type f \
+            \( -iname 'puremusic*.zip' -o -iname '*music*.zip' \) \
+            | head -n 1)
+
+          if [ -n "$ZIP" ]; then
+            unzip -q "$ZIP" -d "$RUNNER_TEMP/source"
+            ROOT="$RUNNER_TEMP/source"
+          else
+            ROOT="$GITHUB_WORKSPACE"
+          fi
+
+          SETTINGS=$(find "$ROOT" -type f \
+            \( -name settings.gradle.kts -o -name settings.gradle \) \
+            -print -quit)
+
+          if [ -z "$SETTINGS" ]; then
+            echo "找不到 Gradle 工程文件"
+            exit 1
+          fi
+
+          PROJECT_DIR=$(dirname "$SETTINGS")
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+
+          echo "项目目录：$PROJECT_DIR"
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android Build Tools
+        run: |
+          yes | sdkmanager --licenses >/dev/null 2>&1 || true
+          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Build Release APK
+        run: |
+          cd "$PROJECT_DIR"
+
+          if [ -f gradlew ]; then
+            chmod +x gradlew
+            ./gradlew :app:assembleRelease
+          else
+            gradle :app:assembleRelease
+          fi
+
+      - name: Sign APK
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          mkdir -p output
+
+          printf '%s' "$KEYSTORE_BASE64" \
+            | base64 --decode > "$RUNNER_TEMP/puremusic-release.jks"
+
+          APK=$(find "$PROJECT_DIR/app/build/outputs/apk/release" \
+            -type f -name '*.apk' | head -n 1)
+
+          if [ -z "$APK" ]; then
+            echo "没有找到 Release APK"
+            exit 1
+          fi
+
+          zipalign -f -v 4 "$APK" "$RUNNER_TEMP/aligned.apk"
+
+          apksigner sign \
+            --ks "$RUNNER_TEMP/puremusic-release.jks" \
+            --ks-key-alias "$KEY_ALIAS" \
+            --ks-pass env:KEYSTORE_PASSWORD \
+            --key-pass env:KEY_PASSWORD \
+            --out output/PureMusic.apk \
+            "$RUNNER_TEMP/aligned.apk"
+
+          apksigner verify --verbose --print-certs output/PureMusic.apk
+
+      - name: Upload Signed APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: PureMusic-Signed-APK
+          path: output/PureMusic.apk
+          retention-days: 30
