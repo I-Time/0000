@@ -30,31 +30,32 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/source"
 
-          ZIP=$(find . -maxdepth 3 -type f \
-            \( -iname 'puremusic*.zip' -o -iname '*music*.zip' \) \
-            | head -n 1)
+          ZIP=$(find . -type f -iname 'puremusic-project*.zip' | head -n 1)
 
-          if [ -n "$ZIP" ]; then
-            unzip -q "$ZIP" -d "$RUNNER_TEMP/source"
-            ROOT="$RUNNER_TEMP/source"
-          else
-            ROOT="$GITHUB_WORKSPACE"
+          if [ -z "$ZIP" ]; then
+            echo "找不到 PureMusic 源码 ZIP"
+            find . -maxdepth 5 -type f
+            exit 1
           fi
 
-          SETTINGS=$(find "$ROOT" -type f \
+          echo "找到源码包：$ZIP"
+          unzip -q "$ZIP" -d "$RUNNER_TEMP/source"
+
+          SETTINGS=$(find "$RUNNER_TEMP/source" -type f \
             \( -name settings.gradle.kts -o -name settings.gradle \) \
             -print -quit)
 
           if [ -z "$SETTINGS" ]; then
-            echo "找不到 Gradle 工程文件"
+            echo "解压后仍找不到 Gradle 工程"
+            find "$RUNNER_TEMP/source" -maxdepth 5 -type f
             exit 1
           fi
 
           PROJECT_DIR=$(dirname "$SETTINGS")
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
-          echo "项目目录：$PROJECT_DIR"
-
+          echo "成功定位工程：$PROJECT_DIR"
+          
       - name: Setup Java
         uses: actions/setup-java@v4
         with:
