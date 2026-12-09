@@ -34,7 +34,7 @@ jobs:
 
       - name: Prepare source code
         run: |
-          ZIP="./puremusic-project-1-2.zip"
+          ZIP="./puremusic-project-1-3.zip"
           test -f "$ZIP"
           mkdir -p "$RUNNER_TEMP/source"
           unzip -oq "$ZIP" -d "$RUNNER_TEMP/source"
